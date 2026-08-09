@@ -38,6 +38,7 @@
     TURN_RATE: 3.4,         // rad/s (Lenkgeschwindigkeit beim Gedrückthalten)
     BOOST: 1.5,             // Tempo-Faktor beim Beschleunigen (▲ / W)
     BRAKE: 0.55,            // Tempo-Faktor beim Bremsen (▼ / S)
+    STICK_RADIUS: 72,       // Radius des virtuellen Joysticks (px)
     HUNTER_GRACE: 0.8,      // Sekunden Schonzeit: frisch gespawnter Jäger tötet den Körper nicht
     SEG_SPACING: 14,
     TRAIL_STEP: 4,
@@ -45,8 +46,7 @@
     GROW_PER_FISH: 2,
     // Kombo
     COMBO_WINDOW: 2.5,      // Sekunden bis die Kombo verfällt
-    COMBO_MAX: 5,           // maximaler Multiplikator
-    SHRINK_SEGMENTS: 3,     // wie viele Segmente eine volle ×5-Kombo abwirft
+    COMBO_MAX: 5,           // maximaler Multiplikator (volle Kombo schrumpft den Otter um 5 Fische)
     // Power-Ups
     POWERUP_INTERVAL: 13,   // Sekunden zwischen Power-Up-Spawns
     SHIELD_TIME: 8,         // Kugelfisch: Schutzschild-Dauer
@@ -79,6 +79,9 @@
   let comboCount = 0, comboTimer = 0;
   let envIndex = 0, envBannerTimer = 0, bannerText = '';
   let isTouch = false;
+  let controlMode = localStorage.getItem('ottex_control') || 'turn'; // 'turn' | 'joystick' | 'follow'
+  const stick = { active: false, baseX: 0, baseY: 0, angle: 0, mag: 0 };
+  const pointer = { x: 0, y: 0, active: false };
   let shakeTime = 0, shakeDur = 0, shakeMag = 0;
   let T = 0; // Animationszeit
   let highscore = +(localStorage.getItem('ottex_highscore') || 0);
@@ -93,6 +96,15 @@
   function headWrapped() { return { x: wrap(otter.x, W), y: wrap(otter.y, H) }; }
   function tdelta(a, b, M) { let d = a - b; if (d > M / 2) d -= M; else if (d < -M / 2) d += M; return d; }
   function tdist2(ax, ay, bx, by) { const dx = tdelta(ax, bx, W), dy = tdelta(ay, by, H); return dx * dx + dy * dy; }
+
+  // Winkel cur schrittweise Richtung target drehen (kürzester Weg)
+  function turnToward(cur, target, maxStep) {
+    let d = target - cur;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    if (Math.abs(d) <= maxStep) return target;
+    return cur + Math.sign(d) * maxStep;
+  }
 
   function conf() { return mode === MODE.TREX ? CFG.TREX : CFG.OTTER; }
 
@@ -166,14 +178,16 @@
     if (comboCount % CFG.COMBO_MAX === 0) shrinkOtter(); // volle ×5-Kombo -> häuten
   }
 
-  // Otter wird bei jeder vollen ×5-Kombo wieder ein Stück kürzer ("Häutung")
+  // Volle ×5-Kombo: Otter schrumpft um genau diese 5 Fische (netto kein Wachstum -> zieht das Spiel in die Länge)
   function shrinkOtter() {
-    if (!otter || otter.segCount <= CFG.START_SEGMENTS) return;
-    otter.segCount = Math.max(CFG.START_SEGMENTS, otter.segCount - CFG.SHRINK_SEGMENTS);
+    if (!otter) return;
+    const drop = CFG.COMBO_MAX * CFG.GROW_PER_FISH; // Wachstum von 5 Fischen rückgängig machen
+    if (otter.segCount <= CFG.START_SEGMENTS) return;
+    otter.segCount = Math.max(CFG.START_SEGMENTS, otter.segCount - drop);
     const hp = headWrapped();
-    spawnParticles(hp.x, hp.y, '#bff0ff', 22);
+    spawnParticles(hp.x, hp.y, '#bff0ff', 24);
     bannerText = '🌀 Schlank & flink!'; envBannerTimer = 1.5;
-    shake(0.18, 6);
+    shake(0.2, 7);
     Sound.shrink();
   }
 
@@ -280,12 +294,30 @@
     if (comboTimer > 0) comboTimer -= dt; else comboCount = 0;
     if (envBannerTimer > 0) envBannerTimer -= dt;
 
-    // Lenken: Tasten gedrückt halten (◀ ▶ / A D drehen stufenlos)
-    if (keys.left) otter.angle -= CFG.TURN_RATE * gdt;
-    if (keys.right) otter.angle += CFG.TURN_RATE * gdt;
+    // Lenken je nach Steuerungsmodus
     let spd = speed;
-    if (keys.up) spd *= CFG.BOOST;    // ▲ / W schneller
-    if (keys.down) spd *= CFG.BRAKE;  // ▼ / S langsamer
+    if (controlMode === 'turn') {
+      // 2 Tasten: gedrückt halten dreht stufenlos
+      if (keys.left) otter.angle -= CFG.TURN_RATE * gdt;
+      if (keys.right) otter.angle += CFG.TURN_RATE * gdt;
+      if (keys.up) spd *= CFG.BOOST;
+      if (keys.down) spd *= CFG.BRAKE;
+    } else {
+      // Joystick / Folgen: Zielrichtung bestimmen, weich dorthin drehen
+      let desired = null;
+      if (controlMode === 'joystick') {
+        if (stick.active && stick.mag > 0.15) desired = stick.angle;
+      } else { // follow
+        if (pointer.active) { const hp = headWrapped(); desired = Math.atan2(pointer.y - hp.y, pointer.x - hp.x); }
+      }
+      if (desired === null) { // Tastatur-Fallback (8 Richtungen)
+        const dx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+        const dy = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+        if (dx || dy) desired = Math.atan2(dy, dx);
+      }
+      if (desired !== null) otter.angle = turnToward(otter.angle, desired, CFG.TURN_RATE * gdt);
+      if (controlMode === 'joystick' && stick.active) spd = speed * (0.7 + 0.6 * stick.mag);
+    }
 
     // Kopf bewegen (keine Wände – Wrap-around passiert bei Anzeige & Kollision)
     otter.x += Math.cos(otter.angle) * spd * gdt;
@@ -831,20 +863,21 @@
     ctx.strokeStyle = '#245a30'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-r * 0.2, -r * 0.75); ctx.lineTo(r * 0.35, -r * 0.5); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-r * 0.2, r * 0.75); ctx.lineTo(r * 0.35, r * 0.5); ctx.stroke();
-    // Kleine, gebogene Ärmchen mit Klauen
+    // Kleine, gebogene Ärmchen mit Klauen – vorn an den Seiten, ragen aus dem Körper heraus
     [-1, 1].forEach((sgn) => {
-      const sh = [-r * 0.12, sgn * r * 0.5];   // Schulter
-      const el = [r * 0.32, sgn * r * 0.66];   // Ellenbogen (vor + außen)
-      const hd = [r * 0.52, sgn * r * 0.52];   // Hand (angewinkelt zur Brust)
+      const sh = [r * 0.34, sgn * r * 0.74];   // Schulter (an der Kopf-/Brustseite)
+      const el = [r * 0.6, sgn * r * 1.05];    // Ellenbogen (raus + vor)
+      const hd = [r * 0.82, sgn * r * 1.02];   // Hand
       ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 8;
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = 6.5;
       ctx.beginPath(); ctx.moveTo(sh[0], sh[1]); ctx.lineTo(el[0], el[1]); ctx.lineTo(hd[0], hd[1]); ctx.stroke();
-      ctx.strokeStyle = c.color; ctx.lineWidth = 6;
+      ctx.strokeStyle = c.color; ctx.lineWidth = 4.5;
       ctx.beginPath(); ctx.moveTo(sh[0], sh[1]); ctx.lineTo(el[0], el[1]); ctx.lineTo(hd[0], hd[1]); ctx.stroke();
+      // Klauen nach vorn
       ctx.strokeStyle = '#eaf2c8'; ctx.lineWidth = 2;
       for (let k = 0; k < 3; k++) {
         ctx.beginPath(); ctx.moveTo(hd[0], hd[1]);
-        ctx.lineTo(hd[0] + r * 0.22, hd[1] + sgn * r * (-0.04 + k * 0.13)); ctx.stroke();
+        ctx.lineTo(hd[0] + r * 0.22, hd[1] + sgn * r * (-0.05 + k * 0.12)); ctx.stroke();
       }
     });
   }
@@ -966,7 +999,7 @@
     for (const p of particles) drawWrapped(p.x, p.y, p.size + 2, () => { ctx.globalAlpha = Math.max(0, p.life / p.max); blob(0, 0, p.size, p.color); ctx.globalAlpha = 1; });
     ctx.restore();
     if (state !== STATE.START) drawHUD();
-    if (isTouch && state === STATE.PLAY) drawTouchControls();
+    if (state === STATE.PLAY) drawControls();
     if (state === STATE.PAUSE) drawPauseOverlay();
     if (envBannerTimer > 0) drawEnvBanner();
   }
@@ -982,22 +1015,39 @@
     ctx.restore();
   }
 
-  function drawTouchControls() {
+  function drawControls() {
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '700 30px system-ui, sans-serif';
-    // Lenk-Hinweise unten links/rechts
-    [['◀', 54, H - 60], ['▶', W - 54, H - 60]].forEach(([sym, x, y]) => {
+    if (controlMode === 'turn' && isTouch) {
+      // Lenk-Hinweise unten links/rechts
+      ctx.font = '700 30px system-ui, sans-serif';
+      [['◀', 54, H - 60], ['▶', W - 54, H - 60]].forEach(([sym, x, y]) => {
+        ctx.fillStyle = 'rgba(255,255,255,0.12)';
+        ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillText(sym, x, y);
+      });
+    } else if (controlMode === 'joystick' && stick.active) {
+      const R = CFG.STICK_RADIUS;
       ctx.fillStyle = 'rgba(255,255,255,0.12)';
-      ctx.beginPath(); ctx.arc(x, y, 34, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.fillText(sym, x, y);
-    });
-    // Pause-Button oben rechts
-    ctx.fillStyle = 'rgba(255,255,255,0.12)';
-    ctx.beginPath(); ctx.arc(W - 32, 32, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '700 20px system-ui, sans-serif';
-    ctx.fillText('⏸', W - 32, 33);
+      ctx.beginPath(); ctx.arc(stick.baseX, stick.baseY, R, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 2; ctx.stroke();
+      const kx = stick.baseX + Math.cos(stick.angle) * R * stick.mag;
+      const ky = stick.baseY + Math.sin(stick.angle) * R * stick.mag;
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath(); ctx.arc(kx, ky, R * 0.42, 0, Math.PI * 2); ctx.fill();
+    } else if (controlMode === 'follow' && pointer.active) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 11, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.6)';
+      ctx.beginPath(); ctx.arc(pointer.x, pointer.y, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    // Pause-Button oben rechts (nur Touch)
+    if (isTouch) {
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.beginPath(); ctx.arc(W - 32, 32, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '700 20px system-ui, sans-serif';
+      ctx.fillText('⏸', W - 32, 33);
+    }
     ctx.restore();
   }
 
@@ -1055,28 +1105,60 @@
   });
   window.addEventListener('keyup', (e) => { if (setKey(e.code, false)) e.preventDefault(); });
 
-  // ---- Touch-Steuerung (mobil): linke/rechte Hälfte gedrückt halten = lenken ----
-  function inPauseBtn(t) { return t.clientY < 64 && t.clientX > W - 64; }
-  function touchZonesFrom(touches) {
+  // ---- Steuerung: Touch + Maus, abhängig vom controlMode ----
+  function inPauseBtn(x, y) { return y < 64 && x > W - 64; }
+  function applyTurnZones(touches) {
     keys.left = false; keys.right = false;
     for (const t of touches) {
-      if (inPauseBtn(t)) continue;
+      if (inPauseBtn(t.clientX, t.clientY)) continue;
       if (t.clientX < W / 2) keys.left = true; else keys.right = true;
     }
   }
+  function stickStart(x, y) { stick.active = true; stick.baseX = x; stick.baseY = y; stick.angle = 0; stick.mag = 0; }
+  function stickMove(x, y) {
+    const dx = x - stick.baseX, dy = y - stick.baseY;
+    stick.angle = Math.atan2(dy, dx);
+    stick.mag = Math.min(1, Math.hypot(dx, dy) / CFG.STICK_RADIUS);
+  }
+
   canvas.addEventListener('touchstart', (e) => {
-    isTouch = true;
-    e.preventDefault();
-    if (state === STATE.PLAY) {
-      for (const t of e.touches) if (inPauseBtn(t)) { pauseGame(); return; }
-      touchZonesFrom(e.touches);
-    } else if (state === STATE.PAUSE) { resumeGame(); }
-    else { startGame(); }
+    isTouch = true; e.preventDefault();
+    if (state === STATE.PAUSE) { resumeGame(); return; }
+    if (state !== STATE.PLAY) { startGame(); return; }
+    for (const t of e.touches) if (inPauseBtn(t.clientX, t.clientY)) { pauseGame(); return; }
+    const t = e.touches[0];
+    if (controlMode === 'turn') applyTurnZones(e.touches);
+    else if (controlMode === 'joystick') stickStart(t.clientX, t.clientY);
+    else { pointer.active = true; pointer.x = t.clientX; pointer.y = t.clientY; }
   }, { passive: false });
-  canvas.addEventListener('touchmove', (e) => { e.preventDefault(); if (state === STATE.PLAY) touchZonesFrom(e.touches); }, { passive: false });
-  const endTouch = (e) => { e.preventDefault(); if (state === STATE.PLAY) touchZonesFrom(e.touches); else { keys.left = false; keys.right = false; } };
+  canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault(); if (state !== STATE.PLAY) return;
+    const t = e.touches[0];
+    if (controlMode === 'turn') applyTurnZones(e.touches);
+    else if (controlMode === 'joystick') { if (stick.active) stickMove(t.clientX, t.clientY); }
+    else if (pointer.active) { pointer.x = t.clientX; pointer.y = t.clientY; }
+  }, { passive: false });
+  const endTouch = (e) => {
+    e.preventDefault();
+    if (controlMode === 'turn' && state === STATE.PLAY) applyTurnZones(e.touches);
+    if (e.touches.length === 0) { stick.active = false; pointer.active = false; keys.left = false; keys.right = false; }
+  };
   canvas.addEventListener('touchend', endTouch, { passive: false });
   canvas.addEventListener('touchcancel', endTouch, { passive: false });
+
+  // Maus (Desktop) für Joystick & Folgen
+  canvas.addEventListener('mousedown', (e) => {
+    if (state !== STATE.PLAY) return;
+    if (controlMode === 'joystick') stickStart(e.clientX, e.clientY);
+    else if (controlMode === 'follow') { pointer.active = true; pointer.x = e.clientX; pointer.y = e.clientY; }
+  });
+  canvas.addEventListener('mousemove', (e) => {
+    if (state !== STATE.PLAY) return;
+    if (controlMode === 'joystick') { if (stick.active) stickMove(e.clientX, e.clientY); }
+    else if (controlMode === 'follow') { pointer.active = true; pointer.x = e.clientX; pointer.y = e.clientY; }
+  });
+  window.addEventListener('mouseup', () => { stick.active = false; });
+  canvas.addEventListener('mouseleave', () => { if (controlMode === 'follow') pointer.active = false; });
 
   // ---------------------------------------------------------------- Overlays
   const startOverlay = document.getElementById('startOverlay');
@@ -1109,6 +1191,19 @@
   }
   document.getElementById('startBtn').addEventListener('click', startGame);
   document.getElementById('restartBtn').addEventListener('click', startGame);
+
+  // Steuerungsauswahl (auf Start- und Game-Over-Screen)
+  function updateCtrlButtons() {
+    document.querySelectorAll('.ctrl-opt').forEach((b) => b.classList.toggle('active', b.dataset.mode === controlMode));
+  }
+  document.querySelectorAll('.ctrl-opt').forEach((b) => {
+    b.addEventListener('click', () => {
+      controlMode = b.dataset.mode;
+      localStorage.setItem('ottex_control', controlMode);
+      updateCtrlButtons();
+    });
+  });
+  updateCtrlButtons();
 
   // ---------------------------------------------------------------- Start
   resize();

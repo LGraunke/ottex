@@ -88,6 +88,34 @@ html, body {
 .btn:hover { transform: translateY(1px); }
 .btn:active { transform: translateY(5px); box-shadow: 0 2px 0 #c9821f, 0 4px 10px rgba(0,0,0,0.35); }
 
+/* ---- Steuerungsauswahl ---- */
+.ctrls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 18px;
+}
+.ctrl-label { color: #cfeaff; font-size: 14px; font-weight: 700; }
+.ctrl-opt {
+  cursor: pointer;
+  border: 2px solid rgba(255,255,255,0.25);
+  background: rgba(255,255,255,0.06);
+  color: #dbeeff;
+  border-radius: 12px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  transition: transform .05s ease;
+}
+.ctrl-opt:active { transform: translateY(1px); }
+.ctrl-opt.active {
+  background: linear-gradient(180deg, #ffe08a, #ffb43d);
+  color: #06263f;
+  border-color: #ffd27a;
+}
+
 .big-score { font-size: 46px; font-weight: 900; color: #ffe08a; margin: 6px 0; }
 .sub { color: #cfeaff; font-size: 16px; }
 .gameover-title { font-size: clamp(34px, 8vw, 60px); font-weight: 900; color: #ff6b6b; }
