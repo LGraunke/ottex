@@ -46,6 +46,7 @@
     // Kombo
     COMBO_WINDOW: 2.5,      // Sekunden bis die Kombo verfällt
     COMBO_MAX: 5,           // maximaler Multiplikator
+    SHRINK_SEGMENTS: 3,     // wie viele Segmente eine volle ×5-Kombo abwirft
     // Power-Ups
     POWERUP_INTERVAL: 13,   // Sekunden zwischen Power-Up-Spawns
     SHIELD_TIME: 8,         // Kugelfisch: Schutzschild-Dauer
@@ -76,7 +77,7 @@
   let hunterSpawnTimer = 0, powerupTimer = 0;
   let shieldTimer = 0, slowmoTimer = 0, magnetTimer = 0;
   let comboCount = 0, comboTimer = 0;
-  let envIndex = 0, envBannerTimer = 0;
+  let envIndex = 0, envBannerTimer = 0, bannerText = '';
   let isTouch = false;
   let shakeTime = 0, shakeDur = 0, shakeMag = 0;
   let T = 0; // Animationszeit
@@ -162,6 +163,18 @@
     const mult = Math.min(CFG.COMBO_MAX, comboCount);
     score += base * mult;
     if (comboCount >= 2) Sound.combo(comboCount);
+    if (comboCount % CFG.COMBO_MAX === 0) shrinkOtter(); // volle ×5-Kombo -> häuten
+  }
+
+  // Otter wird bei jeder vollen ×5-Kombo wieder ein Stück kürzer ("Häutung")
+  function shrinkOtter() {
+    if (!otter || otter.segCount <= CFG.START_SEGMENTS) return;
+    otter.segCount = Math.max(CFG.START_SEGMENTS, otter.segCount - CFG.SHRINK_SEGMENTS);
+    const hp = headWrapped();
+    spawnParticles(hp.x, hp.y, '#bff0ff', 22);
+    bannerText = '🌀 Schlank & flink!'; envBannerTimer = 1.5;
+    shake(0.18, 6);
+    Sound.shrink();
   }
 
   function spawnParticles(x, y, color, n) {
@@ -205,7 +218,7 @@
     hunterSpawnTimer = 0; powerupTimer = CFG.POWERUP_INTERVAL;
     shieldTimer = 0; slowmoTimer = 0; magnetTimer = 0;
     comboCount = 0; comboTimer = 0;
-    envIndex = 0; envBannerTimer = 0;
+    envIndex = 0; envBannerTimer = 0; bannerText = '';
     shakeTime = 0;
     for (let i = 0; i < CFG.MAX_FISH; i++) spawnFish();
     bodyPoints = computeBody();
@@ -233,7 +246,7 @@
     hunters = []; rushTimer = 0;
     powerups = []; powerupTimer = CFG.POWERUP_INTERVAL;
     const newEnv = Math.min(cycle, CFG.ENVIRONMENTS.length - 1);
-    if (newEnv !== envIndex) { envIndex = newEnv; envBannerTimer = 2.6; }
+    if (newEnv !== envIndex) { envIndex = newEnv; bannerText = '🌊 ' + CFG.ENVIRONMENTS[envIndex].name; envBannerTimer = 2.6; }
     const hp = headWrapped();
     spawnParticles(hp.x, hp.y, '#8ad6ff', 26);
     shake(0.35, 10);
@@ -354,15 +367,29 @@
           if (hunterCount >= CFG.HUNTERS_TO_REVERT) { toOtter(true); break; }
         }
       }
-      // Gefahr: Jäger berührt Körper -> Game Over (erst nach Schonzeit; Schild schützt)
-      if (mode === MODE.TREX && shieldTimer <= 0) {
+      // Jäger berührt Körper: mit Stachel-Schild gehen sie kaputt, sonst Game Over (nach Schonzeit)
+      {
         const skip = Math.ceil((headR * 2) / CFG.SEG_SPACING) + 2;
-        for (const h of hunters) {
+        for (let hi = hunters.length - 1; hi >= 0; hi--) {
+          const h = hunters[hi];
           if (h.grace > 0) continue;
+          let touch = false;
           for (let i = skip; i < bodyPoints.length; i++) {
-            if (tdist2(h.x, h.y, wrap(bodyPoints[i].x, W), wrap(bodyPoints[i].y, H)) < (bodyR + h.r * 0.7) * (bodyR + h.r * 0.7)) { gameOver(); break; }
+            if (tdist2(h.x, h.y, wrap(bodyPoints[i].x, W), wrap(bodyPoints[i].y, H)) < (bodyR + h.r * 0.7) * (bodyR + h.r * 0.7)) { touch = true; break; }
           }
-          if (state !== STATE.PLAY) break;
+          if (!touch) continue;
+          if (shieldTimer > 0) {
+            // Stachel-Schild: Jäger wird zerstört (zählt wie gefressen)
+            hunters.splice(hi, 1);
+            hunterCount++;
+            score += 50;
+            rushTimer = Math.min(CFG.RUSH_TIME, rushTimer + CFG.RUSH_BONUS);
+            spawnParticles(h.x, h.y, '#8fe3ff', 16);
+            Sound.chomp();
+            if (hunterCount >= CFG.HUNTERS_TO_REVERT) { toOtter(true); break; }
+          } else {
+            gameOver(); break;
+          }
         }
       }
       // Rausch abgelaufen -> zurück ohne Bonus
@@ -480,7 +507,7 @@
     ctx.restore();
   }
 
-  const GLOW = { gold: '#ffe07a', shield: '#8fe3ff', slow: '#ff9ec4', magnet: '#ffd0dc' };
+  const GLOW = { gold: '#ffe07a', shield: '#8fe3ff', slow: '#bfe8a6', magnet: '#ffb3b3' };
   function drawPowerup(p) {
     const bob = Math.sin(p.phase) * 2;
     ctx.save();
@@ -489,9 +516,9 @@
     blob(0, 0, p.r + 10, GLOW[p.type]);
     ctx.globalAlpha = 1;
     if (p.type === 'gold') drawGoldFish();
-    else if (p.type === 'shield') drawPuffer();
-    else if (p.type === 'slow') drawStar();
-    else if (p.type === 'magnet') drawShell();
+    else if (p.type === 'shield') drawShieldIcon();
+    else if (p.type === 'slow') drawSnail();
+    else if (p.type === 'magnet') drawMagnet();
     ctx.restore();
   }
   function drawGoldFish() {
@@ -503,42 +530,69 @@
     ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(-3, -4); ctx.lineTo(2, -6.5); ctx.stroke();
   }
-  function drawPuffer() { // Kugelfisch = Schild
-    const r = 11;
-    ctx.fillStyle = '#6fcbe0';
-    for (let i = 0; i < 12; i++) {
-      const a = i / 12 * Math.PI * 2;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a - 0.16) * r, Math.sin(a - 0.16) * r);
-      ctx.lineTo(Math.cos(a) * (r + 6), Math.sin(a) * (r + 6));
-      ctx.lineTo(Math.cos(a + 0.16) * r, Math.sin(a + 0.16) * r);
-      ctx.closePath(); ctx.fill();
-    }
-    blob(0, 0, r, '#8fdcef', '#4aa6c4');
-    blob(4, -3, 2.4, '#fff'); blob(4.6, -3, 1.2, '#111');
-    blob(-4, -3, 2.4, '#fff'); blob(-3.4, -3, 1.2, '#111');
-    ctx.strokeStyle = '#2a6070'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(0, 3, 2.6, 0.15, Math.PI - 0.15); ctx.stroke();
-  }
-  function drawStar() { // Seestern = Zeitlupe
-    const R = 13, r = 6;
+  function drawShieldIcon() { // Schutzschild
+    ctx.save();
+    ctx.fillStyle = '#7fd8f5';
+    ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
     ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const a = -Math.PI / 2 + i * Math.PI / 5, rad = i % 2 ? r : R;
-      const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
-      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    }
-    ctx.closePath(); ctx.fillStyle = '#ff9ec4'; ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = '#e05a92'; ctx.stroke();
-    for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / 5; blob(Math.cos(a) * 5, Math.sin(a) * 5, 1.3, '#e05a92'); }
+    ctx.moveTo(0, -14); ctx.lineTo(12, -9); ctx.lineTo(12, 2);
+    ctx.quadraticCurveTo(12, 12, 0, 16);
+    ctx.quadraticCurveTo(-12, 12, -12, 2);
+    ctx.lineTo(-12, -9); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // Glanzhälfte
+    ctx.fillStyle = 'rgba(255,255,255,0.32)';
+    ctx.beginPath();
+    ctx.moveTo(0, -14); ctx.lineTo(-12, -9); ctx.lineTo(-12, 2);
+    ctx.quadraticCurveTo(-12, 12, 0, 16); ctx.closePath(); ctx.fill();
+    // Häkchen
+    ctx.strokeStyle = '#0e5a74'; ctx.lineWidth = 2.5; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(-1, 5); ctx.lineTo(6, -6); ctx.stroke();
+    ctx.restore();
   }
-  function drawShell() { // Muschel = Magnet
-    ctx.fillStyle = '#ffc0cb';
-    ctx.beginPath(); ctx.arc(0, 5, 13, Math.PI, 0); ctx.closePath(); ctx.fill();
-    ctx.lineWidth = 2; ctx.strokeStyle = '#d98a9a'; ctx.stroke();
-    ctx.lineWidth = 1.2;
-    for (let i = -2; i <= 2; i++) { ctx.beginPath(); ctx.moveTo(0, 5); ctx.lineTo(i * 5, -8); ctx.stroke(); }
-    blob(0, 5, 2.6, '#d98a9a');
+  function drawSnail() { // Schnecke = Zeitlupe
+    ctx.save();
+    // Fuß/Körper
+    ctx.fillStyle = '#cde6b0';
+    ctx.beginPath(); ctx.ellipse(-2, 8, 15, 5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(12, 4, 5, 6, 0, 0, Math.PI * 2); ctx.fill(); // Kopf
+    // Fühler
+    ctx.strokeStyle = '#a7cd86'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(16, -9); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(9, 0); ctx.lineTo(10, -8); ctx.stroke();
+    blob(16, -9, 1.7, '#3a2416'); blob(10, -8, 1.7, '#3a2416');
+    blob(13.5, 3, 1.3, '#333');
+    // Haus
+    ctx.fillStyle = '#e2a24a';
+    ctx.beginPath(); ctx.arc(-3, -2, 11, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#a86a24'; ctx.stroke();
+    // Spirale
+    ctx.beginPath();
+    for (let a = 0; a < Math.PI * 5; a += 0.2) {
+      const rr = 1 + a * 0.62, x = -3 + Math.cos(a) * rr, y = -2 + Math.sin(a) * rr;
+      a === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawMagnet() { // Hufeisenmagnet
+    ctx.save();
+    const w = 8, topY = -6, botY = 10;
+    ctx.lineWidth = 7; ctx.lineJoin = 'round'; ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#d83a3a';
+    ctx.beginPath();
+    ctx.moveTo(-w, botY); ctx.lineTo(-w, topY);
+    ctx.arc(0, topY, w, Math.PI, 2 * Math.PI, false);
+    ctx.lineTo(w, botY); ctx.stroke();
+    // Silberne Polkappen
+    ctx.strokeStyle = '#cfd6dd';
+    ctx.beginPath(); ctx.moveTo(-w, botY - 4); ctx.lineTo(-w, botY); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w, botY - 4); ctx.lineTo(w, botY); ctx.stroke();
+    // Funken
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-w, botY + 3); ctx.lineTo(-w - 4, botY + 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(w, botY + 3); ctx.lineTo(w + 4, botY + 6); ctx.stroke();
+    ctx.restore();
   }
 
   function drawHunter(h) {
@@ -683,6 +737,22 @@
       }
     }
 
+    // Stachel-Schild: Stacheln rundum am Körper, wenn der Schild aktiv ist
+    if (shieldTimer > 0) {
+      ctx.fillStyle = '#e6f8ff';
+      for (let i = 1; i < center.length; i++) {
+        const nrm = normalAt(center, i), w = bodyWidth(i / L, maxW), sp = w + 9;
+        const bx = center[i].x, by = center[i].y;
+        for (const side of [1, -1]) {
+          ctx.beginPath();
+          ctx.moveTo(bx + side * nrm.nx * (w - 1) + nrm.tx * 4, by + side * nrm.ny * (w - 1) + nrm.ty * 4);
+          ctx.lineTo(bx + side * nrm.nx * sp, by + side * nrm.ny * sp);
+          ctx.lineTo(bx + side * nrm.nx * (w - 1) - nrm.tx * 4, by + side * nrm.ny * (w - 1) - nrm.ty * 4);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+    }
+
     // Kopf
     ctx.save();
     ctx.translate(otter.x, otter.y);
@@ -761,10 +831,22 @@
     ctx.strokeStyle = '#245a30'; ctx.lineWidth = 4; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-r * 0.2, -r * 0.75); ctx.lineTo(r * 0.35, -r * 0.5); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-r * 0.2, r * 0.75); ctx.lineTo(r * 0.35, r * 0.5); ctx.stroke();
-    // Winzige Ärmchen
-    ctx.strokeStyle = c.color; ctx.lineWidth = 5;
-    ctx.beginPath(); ctx.moveTo(-r * 0.4, -r * 0.7); ctx.lineTo(-r * 0.1, -r * 0.95); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(-r * 0.4, r * 0.7); ctx.lineTo(-r * 0.1, r * 0.95); ctx.stroke();
+    // Kleine, gebogene Ärmchen mit Klauen
+    [-1, 1].forEach((sgn) => {
+      const sh = [-r * 0.12, sgn * r * 0.5];   // Schulter
+      const el = [r * 0.32, sgn * r * 0.66];   // Ellenbogen (vor + außen)
+      const hd = [r * 0.52, sgn * r * 0.52];   // Hand (angewinkelt zur Brust)
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 8;
+      ctx.beginPath(); ctx.moveTo(sh[0], sh[1]); ctx.lineTo(el[0], el[1]); ctx.lineTo(hd[0], hd[1]); ctx.stroke();
+      ctx.strokeStyle = c.color; ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.moveTo(sh[0], sh[1]); ctx.lineTo(el[0], el[1]); ctx.lineTo(hd[0], hd[1]); ctx.stroke();
+      ctx.strokeStyle = '#eaf2c8'; ctx.lineWidth = 2;
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath(); ctx.moveTo(hd[0], hd[1]);
+        ctx.lineTo(hd[0] + r * 0.22, hd[1] + sgn * r * (-0.04 + k * 0.13)); ctx.stroke();
+      }
+    });
   }
 
   // Zeichnet fn an der gewrappten Position + Kopien nahe den Rändern (Snake-Wände)
@@ -845,8 +927,8 @@
     // Aktive Power-Up-Effekte (oben links)
     const chips = [];
     if (shieldTimer > 0) chips.push(['🛡', shieldTimer, '#8fe3ff']);
-    if (slowmoTimer > 0) chips.push(['🐌', slowmoTimer, '#ff9ec4']);
-    if (magnetTimer > 0) chips.push(['🧲', magnetTimer, '#ffd0dc']);
+    if (slowmoTimer > 0) chips.push(['🐌', slowmoTimer, '#bfe8a6']);
+    if (magnetTimer > 0) chips.push(['🧲', magnetTimer, '#ffb3b3']);
     if (chips.length) {
       ctx.save();
       ctx.textBaseline = 'top'; ctx.textAlign = 'left';
@@ -890,14 +972,13 @@
   }
 
   function drawEnvBanner() {
-    const env = CFG.ENVIRONMENTS[envIndex] || CFG.ENVIRONMENTS[0];
     ctx.save();
     ctx.globalAlpha = Math.min(1, envBannerTimer / 0.6);
     ctx.textAlign = 'center';
     ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 6;
     ctx.fillStyle = '#fff';
-    ctx.font = '800 34px system-ui, sans-serif';
-    ctx.fillText('🌊 ' + env.name, W / 2, H * 0.3);
+    ctx.font = '800 32px system-ui, sans-serif';
+    ctx.fillText(bannerText, W / 2, H * 0.3);
     ctx.restore();
   }
 

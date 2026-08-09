@@ -17,8 +17,8 @@ Einfach [`index.html`](index.html) im Browser öffnen – oder online über GitH
 ## Features
 - Weiches Gleiten mit Wrap-around-Wänden (wie bei Snake)
 - Verwandlung Otter ⇄ Otter-T-Rex mit Rausch-Timer
-- Power-Ups: 🐟 Goldfisch, 🐡 Kugelfisch (Schild), ⭐ Seestern (Zeitlupe), 🐚 Muschel (Magnet)
-- Kombo-Multiplikator für schnelle Fisch-Serien
+- Power-Ups: 🐟 Goldfisch (Bonus), 🛡 Schild (gibt Stacheln – Krokodile gehen kaputt), 🐌 Schnecke (Zeitlupe), 🧲 Magnet (zieht Fische an)
+- Kombo-Multiplikator für schnelle Fisch-Serien; volle ×5-Kombo lässt den Otter „häuten" und wieder schlanker werden
 - Wechselnde Umgebungen: Fluss → See → Ozean
 - Cartoon-Grafik und Chiptune-Jingle (komplett im Browser erzeugt)
 

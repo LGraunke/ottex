@@ -170,6 +170,17 @@ const Sound = (function () {
     const f = 640 * Math.pow(1.06, Math.min(14, n));
     tone(f, t, 0.09, 'square', 0.18, master);
   }
+  function shrink() { // Häutung / kleiner werden
+    if (!ctx || muted) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(900, t);
+    o.frequency.exponentialRampToValueAtTime(300, t + 0.25);
+    g.gain.setValueAtTime(0.22, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    o.connect(g).connect(master); o.start(t); o.stop(t + 0.3);
+  }
 
   function toggleMute() {
     muted = !muted;
@@ -179,7 +190,7 @@ const Sound = (function () {
 
   return {
     init, startMusic, stopMusic, setMode,
-    blip, chomp, roar, revert, gameover, power, combo, toggleMute,
+    blip, chomp, roar, revert, gameover, power, combo, shrink, toggleMute,
     get muted() { return muted; }
   };
 })();
