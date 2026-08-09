@@ -190,6 +190,9 @@ html, body {
 .name-entry input::placeholder { color: rgba(255,255,255,0.5); }
 .name-entry .btn { margin-top: 0; padding: 10px 20px; font-size: 16px; }
 
+.cheat-flag { margin-top: 8px; color: #ffd54a; font-size: 13px; font-weight: 800; }
+.cheat-note { margin-top: 6px; color: #ffd54a; font-size: 14px; font-weight: 800; }
+
 .big-score { font-size: 46px; font-weight: 900; color: #ffe08a; margin: 6px 0; }
 .sub { color: #cfeaff; font-size: 16px; }
 .gameover-title { font-size: clamp(34px, 8vw, 60px); font-weight: 900; color: #ff6b6b; }

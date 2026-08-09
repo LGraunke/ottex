@@ -8,9 +8,10 @@
 <!-- Startbildschirm -->
 <div id="startOverlay" class="overlay">
   <div class="panel">
-    <div class="logo"><span class="emoji">🦦</span> Ottex <span class="emoji">🦖</span></div>
+    <div class="logo" id="logo"><span class="emoji">🦦</span> Ottex <span class="emoji">🦖</span></div>
     <div class="tagline">Sammle Fische, werde zum Otter-T-Rex und friss die Krokodile!</div>
     <div class="summary">🐟 10 Fische → 🥚 Ei → 🦖 T-Rex → 🐊 5 Krokodile fressen → zurück zum Otter. Immer weiter!</div>
+    <div id="cheatFlag" class="cheat-flag hidden">🤖 Auto-Modus aktiv – Läufe zählen nicht</div>
 
     <div class="name-start">
       <input id="playerNameInput" list="prevNames" maxlength="12" placeholder="Dein Name" autocomplete="off" spellcheck="false">
@@ -55,6 +56,7 @@
     <div class="sub">Punkte</div>
     <div class="big-score" id="finalScore">0</div>
     <div class="sub">Dein Rekord: <span id="finalHigh">0</span></div>
+    <div id="cheatNote" class="cheat-note hidden">🤖 Auto-Modus – nicht gewertet</div>
     <div class="board">
       <h3 id="boardTitle">🏆 Bestenliste</h3>
       <ol id="boardList"></ol>

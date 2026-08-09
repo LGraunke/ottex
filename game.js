@@ -93,6 +93,8 @@
   try { names = JSON.parse(localStorage.getItem('ottex_names') || '[]'); } catch (e) { names = []; }
   let pb = {};
   try { pb = JSON.parse(localStorage.getItem('ottex_pb') || '{}'); } catch (e) { pb = {}; }
+  let autopilot = localStorage.getItem('ottex_cheat') === '1';
+  let cheatUsedThisRun = false;
 
   // ---------------------------------------------------------------- Helpers
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -240,6 +242,7 @@
     hunterSpawnTimer = 0; powerupTimer = CFG.POWERUP_INTERVAL;
     shieldTimer = 0; slowmoTimer = 0; magnetTimer = 0;
     comboCount = 0; comboTimer = 0;
+    cheatUsedThisRun = false;
     envIndex = 0; envBannerTimer = 0; bannerText = '';
     shakeTime = 0;
     for (let i = 0; i < CFG.MAX_FISH; i++) spawnFish();
@@ -289,6 +292,48 @@
     showOver();
   }
 
+  // ---------------------------------------------------------------- Autopilot (Cheat)
+  function apNearest(head, groups) {
+    let best = null, bd = Infinity;
+    for (const g of groups) { if (!g) continue; for (const it of g) { const d = tdist2(head.x, head.y, it.x, it.y); if (d < bd) { bd = d; best = it; } } }
+    return best;
+  }
+  function autopilotDesired() {
+    const head = headWrapped();
+    let target;
+    if (mode === MODE.OTTER) target = egg ? egg : apNearest(head, [fish, powerups]);
+    else target = apNearest(head, [hunters, powerups]);
+    if (!target) return otter.angle; // kein Ziel -> geradeaus weiter
+    return Math.atan2(tdelta(target.y, head.y, H), tdelta(target.x, head.x, W));
+  }
+  // Abstand zum eigenen Körper entlang einer Richtung (Vorausschau)
+  function headingClearance(theta) {
+    const skip = Math.ceil((conf().head * 2) / CFG.SEG_SPACING) + 3;
+    const look = 80, steps = 6;
+    let minC = Infinity;
+    for (let s = 1; s <= steps; s++) {
+      const d = look * s / steps;
+      const px = otter.x + Math.cos(theta) * d, py = otter.y + Math.sin(theta) * d;
+      for (let i = skip; i < bodyPoints.length; i++) {
+        const dx = px - bodyPoints[i].x, dy = py - bodyPoints[i].y;
+        const c = dx * dx + dy * dy;
+        if (c < minC) minC = c;
+      }
+    }
+    return Math.sqrt(minC);
+  }
+  // Wählt eine Richtung nahe der Wunschrichtung, die den Körper meidet
+  function chooseSafeHeading(desired) {
+    const offs = [0, 0.2, -0.2, 0.4, -0.4, 0.7, -0.7, 1.0, -1.0, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5, Math.PI];
+    let best = desired, bestScore = -Infinity;
+    for (const o of offs) {
+      const clr = Math.min(headingClearance(desired + o), 100);
+      const score = clr - Math.abs(o) * 12; // hohe Freiheit, aber möglichst nah an der Wunschrichtung
+      if (score > bestScore) { bestScore = score; best = desired + o; }
+    }
+    return best;
+  }
+
   // ---------------------------------------------------------------- Update
   function update(dt) {
     const c = conf();
@@ -302,9 +347,12 @@
     if (comboTimer > 0) comboTimer -= dt; else comboCount = 0;
     if (envBannerTimer > 0) envBannerTimer -= dt;
 
-    // Lenken je nach Steuerungsmodus
+    // Lenken je nach Steuerungsmodus (Autopilot überschreibt, wenn aktiv)
     let spd = speed;
-    if (controlMode === 'turn') {
+    if (autopilot) {
+      cheatUsedThisRun = true; // Lauf zählt nicht mehr für Highscore
+      otter.angle = turnToward(otter.angle, chooseSafeHeading(autopilotDesired()), CFG.TURN_RATE * gdt);
+    } else if (controlMode === 'turn') {
       // 2 Tasten: gedrückt halten dreht stufenlos
       if (keys.left) otter.angle -= CFG.TURN_RATE * gdt;
       if (keys.right) otter.angle += CFG.TURN_RATE * gdt;
@@ -934,7 +982,7 @@
     ctx.fillText('Punkte: ' + score, 18, 16);
     ctx.font = '600 15px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    const pbShown = Math.max(pb[playerName] || 0, score);
+    const pbShown = cheatUsedThisRun ? (pb[playerName] || 0) : Math.max(pb[playerName] || 0, score);
     ctx.fillText((playerName || 'Otter') + ' · Rekord ' + pbShown, 18, 44);
 
     ctx.textAlign = 'center';
@@ -990,6 +1038,16 @@
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
     ctx.fillText(Sound.muted ? '🔇 Ton aus (M)' : '🔊 Ton an (M)', W - 14, H - 12);
     ctx.restore();
+
+    // Auto-Modus-Anzeige
+    if (autopilot) {
+      ctx.save();
+      ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+      ctx.font = '700 14px system-ui, sans-serif';
+      ctx.fillStyle = '#ffd54a';
+      ctx.fillText('🤖 Auto-Modus (zählt nicht)', 18, H - 12);
+      ctx.restore();
+    }
   }
 
   function render(dt) {
@@ -1102,6 +1160,7 @@
     if (tag === 'INPUT' || tag === 'TEXTAREA') return; // Tippen im Namensfeld nicht abfangen
     if (setKey(e.code, true)) { e.preventDefault(); return; }
     if (e.code === 'KeyM') { Sound.toggleMute(); return; }
+    if (e.code === 'KeyC') { setCheat(!autopilot); return; }
     if (e.code === 'Space') {
       e.preventDefault();
       if (state === STATE.PLAY) pauseGame();
@@ -1218,19 +1277,20 @@
   }
   async function showOver() {
     document.getElementById('finalScore').textContent = score;
-    // Persönlichen Allzeit-Rekord aktualisieren
-    if (score > (pb[playerName] || 0)) { pb[playerName] = score; localStorage.setItem('ottex_pb', JSON.stringify(pb)); }
-    document.getElementById('finalHigh').textContent = pb[playerName] || 0;
-    // Lokale Liste immer pflegen (Offline-Fallback)
-    if (score > 0) {
+    const record = score > 0 && !cheatUsedThisRun; // Auto-Läufe zählen nicht
+    const note = document.getElementById('cheatNote');
+    if (note) note.classList.toggle('hidden', !cheatUsedThisRun);
+    if (record) {
+      if (score > (pb[playerName] || 0)) { pb[playerName] = score; localStorage.setItem('ottex_pb', JSON.stringify(pb)); }
       scores.push({ name: playerName, score: score });
       scores.sort((a, b) => b.score - a.score);
       scores = scores.slice(0, 10);
       localStorage.setItem('ottex_scores', JSON.stringify(scores));
     }
+    document.getElementById('finalHigh').textContent = pb[playerName] || 0;
     overOverlay.classList.remove('hidden');
-    // Online: erst eintragen, dann Liste laden (lokal wird sofort gezeigt)
-    if (score > 0 && Leaderboard.online()) { try { await Leaderboard.submit(playerName, score); } catch (e) {} }
+    // Online: erst eintragen (nur gewertete Läufe), dann Liste laden
+    if (record && Leaderboard.online()) { try { await Leaderboard.submit(playerName, score); } catch (e) {} }
     loadBoardInto('boardList', 'boardTitle');
   }
   function startGame() {
@@ -1307,6 +1367,25 @@
       if (!nowHidden) loadBoardInto('startBoardList', 'startBoardTitle');
     });
   }
+
+  function setCheat(on) {
+    autopilot = !!on;
+    localStorage.setItem('ottex_cheat', autopilot ? '1' : '0');
+    const f = document.getElementById('cheatFlag');
+    if (f) f.classList.toggle('hidden', !autopilot);
+  }
+  // Versteckte Aktivierung (auch am Handy): 5× schnell auf den Titel „Ottex" tippen
+  const logoEl = document.getElementById('logo');
+  if (logoEl) {
+    let taps = 0, last = 0;
+    logoEl.addEventListener('click', () => {
+      const now = performance.now();
+      if (now - last > 1500) taps = 0;
+      last = now; taps++;
+      if (taps >= 5) { taps = 0; setCheat(!autopilot); }
+    });
+  }
+  setCheat(autopilot);
 
   // ---------------------------------------------------------------- Start
   resize();
