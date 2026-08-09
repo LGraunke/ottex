@@ -12,6 +12,11 @@
     <div class="tagline">Sammle Fische, werde zum Otter-T-Rex und friss die Krokodile!</div>
     <div class="summary">🐟 10 Fische → 🥚 Ei → 🦖 T-Rex → 🐊 5 Krokodile fressen → zurück zum Otter. Immer weiter!</div>
 
+    <div class="name-start">
+      <input id="playerNameInput" list="prevNames" maxlength="12" placeholder="Dein Name" autocomplete="off" spellcheck="false">
+      <datalist id="prevNames"></datalist>
+    </div>
+
     <div class="ctrls">
       <span class="ctrl-label">Steuerung:</span>
       <div class="ctrl-row">
@@ -41,13 +46,9 @@
     <div class="gameover-title">Erwischt!</div>
     <div class="sub">Punkte</div>
     <div class="big-score" id="finalScore">0</div>
-    <div class="sub">Rekord: <span id="finalHigh">0</span></div>
-    <div id="nameEntry" class="name-entry hidden">
-      <input id="nameInput" maxlength="12" placeholder="Dein Name" autocomplete="off" spellcheck="false">
-      <button id="saveScore" class="btn">Eintragen</button>
-    </div>
+    <div class="sub">Dein Rekord: <span id="finalHigh">0</span></div>
     <div class="board">
-      <h3>🏆 Bestenliste</h3>
+      <h3 id="boardTitle">🏆 Bestenliste</h3>
       <ol id="boardList"></ol>
     </div>
     <div class="ctrls">
@@ -64,4 +65,5 @@
 </div>
 
 <script src="audio.js"></script>
+<script src="leaderboard.js"></script>
 <script src="game.js"></script>

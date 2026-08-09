@@ -89,7 +89,10 @@
   try { scores = JSON.parse(localStorage.getItem('ottex_scores') || '[]'); } catch (e) { scores = []; }
   if (scores[0] && scores[0].score > highscore) highscore = scores[0].score;
   let playerName = localStorage.getItem('ottex_name') || '';
-  let scoreSaved = false;
+  let names = [];
+  try { names = JSON.parse(localStorage.getItem('ottex_names') || '[]'); } catch (e) { names = []; }
+  let pb = {};
+  try { pb = JSON.parse(localStorage.getItem('ottex_pb') || '{}'); } catch (e) { pb = {}; }
 
   // ---------------------------------------------------------------- Helpers
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -931,7 +934,8 @@
     ctx.fillText('Punkte: ' + score, 18, 16);
     ctx.font = '600 15px system-ui, sans-serif';
     ctx.fillStyle = 'rgba(255,255,255,0.85)';
-    ctx.fillText('Rekord: ' + highscore, 18, 44);
+    const pbShown = Math.max(pb[playerName] || 0, score);
+    ctx.fillText((playerName || 'Otter') + ' · Rekord ' + pbShown, 18, 44);
 
     ctx.textAlign = 'center';
     if (mode === MODE.OTTER) {
@@ -1170,18 +1174,29 @@
   // ---------------------------------------------------------------- Overlays
   const startOverlay = document.getElementById('startOverlay');
   const overOverlay = document.getElementById('overOverlay');
-  function scoreQualifies(s) { return s > 0 && (scores.length < 10 || s > scores[scores.length - 1].score); }
-  function renderBoard(highlight) {
+  function setPlayerName(nm) {
+    nm = (nm || '').trim().slice(0, 12) || 'Otter';
+    playerName = nm;
+    localStorage.setItem('ottex_name', nm);
+    if (!names.includes(nm)) { names.unshift(nm); names = names.slice(0, 10); localStorage.setItem('ottex_names', JSON.stringify(names)); rebuildNameList(); }
+  }
+  function rebuildNameList() {
+    const dl = document.getElementById('prevNames');
+    if (!dl) return;
+    dl.innerHTML = '';
+    names.forEach((n) => { const o = document.createElement('option'); o.value = n; dl.appendChild(o); });
+  }
+  function renderBoard(list, highlightName) {
     const ol = document.getElementById('boardList');
     ol.innerHTML = '';
-    if (!scores.length) {
+    if (!list || !list.length) {
       const li = document.createElement('li');
       li.className = 'empty'; li.textContent = 'Noch keine Einträge – sei die/der Erste!';
       ol.appendChild(li); return;
     }
-    scores.forEach((s, i) => {
+    list.forEach((s, i) => {
       const li = document.createElement('li');
-      if (highlight && s === highlight) li.className = 'you';
+      if (highlightName && s.name === highlightName) li.className = 'you';
       const rank = document.createElement('span'); rank.className = 'rank'; rank.textContent = (i + 1) + '.';
       const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name; // textContent = sicher gegen HTML
       const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = s.score;
@@ -1189,41 +1204,38 @@
       ol.appendChild(li);
     });
   }
-  function saveScore() {
-    if (scoreSaved) return;
-    const inp = document.getElementById('nameInput');
-    let nm = (inp.value || '').trim().slice(0, 12);
-    if (!nm) nm = 'Otter';
-    playerName = nm; localStorage.setItem('ottex_name', nm);
-    const entry = { name: nm, score: score };
-    scores.push(entry);
-    scores.sort((a, b) => b.score - a.score);
-    scores = scores.slice(0, 10);
-    localStorage.setItem('ottex_scores', JSON.stringify(scores));
-    scoreSaved = true;
-    document.getElementById('nameEntry').classList.add('hidden');
-    renderBoard(entry);
-  }
-  function showOver() {
+  async function showOver() {
     document.getElementById('finalScore').textContent = score;
-    document.getElementById('finalHigh').textContent = highscore;
-    scoreSaved = false;
-    const ne = document.getElementById('nameEntry');
-    if (scoreQualifies(score)) {
-      ne.classList.remove('hidden');
-      const inp = document.getElementById('nameInput');
-      inp.value = playerName;
-      renderBoard(null);
-      overOverlay.classList.remove('hidden');
-      setTimeout(() => { try { inp.focus(); inp.select(); } catch (e) {} }, 60);
-    } else {
-      ne.classList.add('hidden');
-      renderBoard(null);
-      overOverlay.classList.remove('hidden');
+    // Persönlichen Allzeit-Rekord aktualisieren
+    if (score > (pb[playerName] || 0)) { pb[playerName] = score; localStorage.setItem('ottex_pb', JSON.stringify(pb)); }
+    document.getElementById('finalHigh').textContent = pb[playerName] || 0;
+    // Lokale Liste immer pflegen (Offline-Fallback)
+    if (score > 0) {
+      scores.push({ name: playerName, score: score });
+      scores.sort((a, b) => b.score - a.score);
+      scores = scores.slice(0, 10);
+      localStorage.setItem('ottex_scores', JSON.stringify(scores));
+    }
+    overOverlay.classList.remove('hidden');
+    document.getElementById('boardTitle').textContent = '🏆 Bestenliste';
+    renderBoard(scores, playerName); // sofort lokal anzeigen
+    // Online-Bestenliste (Supabase), falls konfiguriert
+    if (Leaderboard.online()) {
+      document.getElementById('boardTitle').textContent = '🏆 Bestenliste (lädt…)';
+      if (score > 0) { try { await Leaderboard.submit(playerName, score); } catch (e) {} }
+      let list = null;
+      try { list = await Leaderboard.top(10); } catch (e) {}
+      document.getElementById('boardTitle').textContent = '🏆 Bestenliste';
+      if (list) renderBoard(list, playerName);
     }
   }
   function startGame() {
-    if (state === STATE.OVER && !scoreSaved && scoreQualifies(score)) saveScore(); // Highscore nicht verlieren
+    if (state === STATE.START) {
+      const inp = document.getElementById('playerNameInput');
+      setPlayerName((inp && inp.value) || playerName);
+    } else if (!playerName) {
+      setPlayerName('Otter');
+    }
     Sound.init();
     resetGame();
     state = STATE.PLAY;
@@ -1246,11 +1258,12 @@
   }
   document.getElementById('startBtn').addEventListener('click', startGame);
   document.getElementById('restartBtn').addEventListener('click', startGame);
-  document.getElementById('saveScore').addEventListener('click', saveScore);
-  document.getElementById('nameInput').addEventListener('keydown', (e) => {
-    e.stopPropagation();
-    if (e.code === 'Enter') { e.preventDefault(); saveScore(); }
-  });
+  const playerNameInput = document.getElementById('playerNameInput');
+  if (playerNameInput) {
+    playerNameInput.value = playerName;
+    playerNameInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Enter') { e.preventDefault(); startGame(); } });
+  }
+  rebuildNameList();
 
   // Steuerungsauswahl (auf Start- und Game-Over-Screen) + dynamischer Hinweis
   const CTRL_HINTS = {
