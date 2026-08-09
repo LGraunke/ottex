@@ -9,22 +9,29 @@
 <div id="startOverlay" class="overlay">
   <div class="panel">
     <div class="logo"><span class="emoji">🦦</span> Ottex <span class="emoji">🦖</span></div>
-    <div class="tagline">Sammle Fische, werde zum Otter-T-Rex und friss die Jäger!</div>
-    <div class="how">
-      <div><b>Lenken:</b> unten wählbar – <b>2 Tasten</b> (◀▶ / A D gedrückt halten), <b>Joystick</b> (einhändig) oder <b>Folgen</b> (Otter läuft dahin, wo du tippst/zeigst). <b>▲</b>/<b>W</b> schneller, <b>▼</b>/<b>S</b> langsamer.</div>
-      <div><b>Wände:</b> Am Rand geht's auf der Gegenseite weiter (wie bei Snake). <b>Leertaste</b> pausiert.</div>
-      <div><b>Otter:</b> 🐟 10 Fische fressen → 🥚 Ei erscheint → auffuttern.</div>
-      <div><b>T-Rex:</b> 🦖 5 Krokodile mit dem <b>Maul</b> fressen, bevor der Rausch endet – aber Vorsicht: berühren sie deinen <b>Körper</b>, ist Schluss!</div>
-      <div><b>Power-Ups:</b> 🐟 Goldfisch (Bonus), 🛡 Schild (gibt Stacheln – Krokodile gehen bei Körperkontakt kaputt!), 🐌 Zeitlupe, 🧲 Magnet. Schnelle Fisch-Serien geben Kombo-Punkte; eine volle ×5-Kombo macht dich wieder <b>schlank &amp; flink</b>.</div>
-      <div><b>Ton:</b> Taste <b>M</b> schaltet die Musik an/aus.</div>
-    </div>
+    <div class="tagline">Sammle Fische, werde zum Otter-T-Rex und friss die Krokodile!</div>
+    <div class="summary">🐟 10 Fische → 🥚 Ei → 🦖 T-Rex → 🐊 5 Krokodile fressen → zurück zum Otter. Immer weiter!</div>
+
     <div class="ctrls">
       <span class="ctrl-label">Steuerung:</span>
-      <button class="ctrl-opt" data-mode="turn">2 Tasten</button>
-      <button class="ctrl-opt" data-mode="joystick">Joystick</button>
-      <button class="ctrl-opt" data-mode="follow">Folgen</button>
+      <div class="ctrl-row">
+        <button class="ctrl-opt" data-mode="turn">2 Tasten</button>
+        <button class="ctrl-opt" data-mode="joystick">Joystick</button>
+        <button class="ctrl-opt" data-mode="follow">Folgen</button>
+      </div>
     </div>
+    <div id="ctrlHint" class="ctrl-hint"></div>
+
     <button id="startBtn" class="btn">Los geht's!</button>
+    <button id="howToggle" class="btn-ghost" type="button">Anleitung &amp; Power-Ups ▾</button>
+
+    <div id="howDetails" class="how hidden">
+      <div><b>Ziel:</b> Als Otter 🐟 10 Fische fressen (du wächst), dann 🥚 Ei schnappen → 🦖 Otter-T-Rex. Als T-Rex 🐊 5 Krokodile mit dem <b>Maul</b> fressen, bevor der Rausch endet – berühren sie deinen <b>Körper</b>, ist Schluss.</div>
+      <div><b>Wände:</b> Am Rand geht's gegenüber weiter (wie bei Snake). <b>Leertaste</b> pausiert, <b>M</b> schaltet den Ton.</div>
+      <div><b>Power-Ups:</b> 🐟 Goldfisch (Bonus), 🛡 Schild (Stacheln – Krokodile gehen kaputt), 🐌 Zeitlupe, 🧲 Magnet.</div>
+      <div><b>Kombo:</b> schnelle Fisch-Serien = mehr Punkte; eine volle ×5-Kombo macht dich wieder <b>schlank &amp; flink</b>.</div>
+      <div><b>Tempo:</b> <b>▲</b>/<b>W</b> schneller, <b>▼</b>/<b>S</b> langsamer.</div>
+    </div>
   </div>
 </div>
 
@@ -35,11 +42,21 @@
     <div class="sub">Punkte</div>
     <div class="big-score" id="finalScore">0</div>
     <div class="sub">Rekord: <span id="finalHigh">0</span></div>
+    <div id="nameEntry" class="name-entry hidden">
+      <input id="nameInput" maxlength="12" placeholder="Dein Name" autocomplete="off" spellcheck="false">
+      <button id="saveScore" class="btn">Eintragen</button>
+    </div>
+    <div class="board">
+      <h3>🏆 Bestenliste</h3>
+      <ol id="boardList"></ol>
+    </div>
     <div class="ctrls">
       <span class="ctrl-label">Steuerung:</span>
-      <button class="ctrl-opt" data-mode="turn">2 Tasten</button>
-      <button class="ctrl-opt" data-mode="joystick">Joystick</button>
-      <button class="ctrl-opt" data-mode="follow">Folgen</button>
+      <div class="ctrl-row">
+        <button class="ctrl-opt" data-mode="turn">2 Tasten</button>
+        <button class="ctrl-opt" data-mode="joystick">Joystick</button>
+        <button class="ctrl-opt" data-mode="follow">Folgen</button>
+      </div>
     </div>
     <button id="restartBtn" class="btn">Nochmal!</button>
     <div class="hint">Leertaste startet ebenfalls neu</div>

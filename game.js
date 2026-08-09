@@ -85,6 +85,11 @@
   let shakeTime = 0, shakeDur = 0, shakeMag = 0;
   let T = 0; // Animationszeit
   let highscore = +(localStorage.getItem('ottex_highscore') || 0);
+  let scores = [];
+  try { scores = JSON.parse(localStorage.getItem('ottex_scores') || '[]'); } catch (e) { scores = []; }
+  if (scores[0] && scores[0].score > highscore) highscore = scores[0].score;
+  let playerName = localStorage.getItem('ottex_name') || '';
+  let scoreSaved = false;
 
   // ---------------------------------------------------------------- Helpers
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -1089,6 +1094,8 @@
     return false;
   }
   window.addEventListener('keydown', (e) => {
+    const tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA') return; // Tippen im Namensfeld nicht abfangen
     if (setKey(e.code, true)) { e.preventDefault(); return; }
     if (e.code === 'KeyM') { Sound.toggleMute(); return; }
     if (e.code === 'Space') {
@@ -1163,12 +1170,60 @@
   // ---------------------------------------------------------------- Overlays
   const startOverlay = document.getElementById('startOverlay');
   const overOverlay = document.getElementById('overOverlay');
+  function scoreQualifies(s) { return s > 0 && (scores.length < 10 || s > scores[scores.length - 1].score); }
+  function renderBoard(highlight) {
+    const ol = document.getElementById('boardList');
+    ol.innerHTML = '';
+    if (!scores.length) {
+      const li = document.createElement('li');
+      li.className = 'empty'; li.textContent = 'Noch keine Einträge – sei die/der Erste!';
+      ol.appendChild(li); return;
+    }
+    scores.forEach((s, i) => {
+      const li = document.createElement('li');
+      if (highlight && s === highlight) li.className = 'you';
+      const rank = document.createElement('span'); rank.className = 'rank'; rank.textContent = (i + 1) + '.';
+      const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name; // textContent = sicher gegen HTML
+      const sc = document.createElement('span'); sc.className = 'sc'; sc.textContent = s.score;
+      li.append(rank, nm, sc);
+      ol.appendChild(li);
+    });
+  }
+  function saveScore() {
+    if (scoreSaved) return;
+    const inp = document.getElementById('nameInput');
+    let nm = (inp.value || '').trim().slice(0, 12);
+    if (!nm) nm = 'Otter';
+    playerName = nm; localStorage.setItem('ottex_name', nm);
+    const entry = { name: nm, score: score };
+    scores.push(entry);
+    scores.sort((a, b) => b.score - a.score);
+    scores = scores.slice(0, 10);
+    localStorage.setItem('ottex_scores', JSON.stringify(scores));
+    scoreSaved = true;
+    document.getElementById('nameEntry').classList.add('hidden');
+    renderBoard(entry);
+  }
   function showOver() {
     document.getElementById('finalScore').textContent = score;
     document.getElementById('finalHigh').textContent = highscore;
-    overOverlay.classList.remove('hidden');
+    scoreSaved = false;
+    const ne = document.getElementById('nameEntry');
+    if (scoreQualifies(score)) {
+      ne.classList.remove('hidden');
+      const inp = document.getElementById('nameInput');
+      inp.value = playerName;
+      renderBoard(null);
+      overOverlay.classList.remove('hidden');
+      setTimeout(() => { try { inp.focus(); inp.select(); } catch (e) {} }, 60);
+    } else {
+      ne.classList.add('hidden');
+      renderBoard(null);
+      overOverlay.classList.remove('hidden');
+    }
   }
   function startGame() {
+    if (state === STATE.OVER && !scoreSaved && scoreQualifies(score)) saveScore(); // Highscore nicht verlieren
     Sound.init();
     resetGame();
     state = STATE.PLAY;
@@ -1191,10 +1246,22 @@
   }
   document.getElementById('startBtn').addEventListener('click', startGame);
   document.getElementById('restartBtn').addEventListener('click', startGame);
+  document.getElementById('saveScore').addEventListener('click', saveScore);
+  document.getElementById('nameInput').addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.code === 'Enter') { e.preventDefault(); saveScore(); }
+  });
 
-  // Steuerungsauswahl (auf Start- und Game-Over-Screen)
+  // Steuerungsauswahl (auf Start- und Game-Over-Screen) + dynamischer Hinweis
+  const CTRL_HINTS = {
+    turn: '◀ ▶ (oder A/D) gedrückt halten zum Lenken',
+    joystick: 'Stick mit Daumen/Maus ziehen – einhändig',
+    follow: 'Otter folgt deinem Finger / Zeiger'
+  };
   function updateCtrlButtons() {
     document.querySelectorAll('.ctrl-opt').forEach((b) => b.classList.toggle('active', b.dataset.mode === controlMode));
+    const hintEl = document.getElementById('ctrlHint');
+    if (hintEl) hintEl.textContent = CTRL_HINTS[controlMode] || '';
   }
   document.querySelectorAll('.ctrl-opt').forEach((b) => {
     b.addEventListener('click', () => {
@@ -1204,6 +1271,16 @@
     });
   });
   updateCtrlButtons();
+
+  // Anleitung ein-/ausklappen
+  const howToggle = document.getElementById('howToggle');
+  const howDetails = document.getElementById('howDetails');
+  if (howToggle && howDetails) {
+    howToggle.addEventListener('click', () => {
+      const hidden = howDetails.classList.toggle('hidden');
+      howToggle.textContent = 'Anleitung & Power-Ups ' + (hidden ? '▾' : '▴');
+    });
+  }
 
   // ---------------------------------------------------------------- Start
   resize();

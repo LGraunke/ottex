@@ -28,7 +28,7 @@ html, body {
   background: radial-gradient(circle at 50% 40%, rgba(31,127,191,0.55), rgba(6,26,46,0.85));
   z-index: 10;
 }
-.overlay.hidden { display: none; }
+.hidden { display: none !important; }
 
 .panel {
   margin: auto;                         /* zentriert, wenn es passt; sonst scrollbar */
@@ -62,12 +62,38 @@ html, body {
   font-weight: 600;
 }
 
+.summary {
+  margin: 10px auto 0;
+  max-width: 430px;
+  color: #cfeaff;
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+.ctrl-hint {
+  margin-top: 8px;
+  color: rgba(255,255,255,0.72);
+  font-size: 13px;
+  min-height: 1.1em;
+}
+.btn-ghost {
+  margin-top: 10px;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  color: #9fd0ef;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+}
+.btn-ghost:hover { color: #cdeaff; }
+
 .how {
-  margin: 22px auto 0;
+  margin: 12px auto 0;
   max-width: 460px;
   text-align: left;
-  font-size: 15px;
-  line-height: 1.7;
+  font-size: 14px;
+  line-height: 1.6;
   color: #dbeeff;
 }
 .how b { color: #ffe08a; }
@@ -91,22 +117,25 @@ html, body {
 /* ---- Steuerungsauswahl ---- */
 .ctrls {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  gap: 8px;
   margin-top: 18px;
 }
 .ctrl-label { color: #cfeaff; font-size: 14px; font-weight: 700; }
+.ctrl-row { display: flex; gap: 8px; width: 100%; justify-content: center; }
 .ctrl-opt {
+  flex: 1 1 0;
+  max-width: 130px;
   cursor: pointer;
   border: 2px solid rgba(255,255,255,0.25);
   background: rgba(255,255,255,0.06);
   color: #dbeeff;
   border-radius: 12px;
-  padding: 8px 14px;
+  padding: 9px 6px;
   font-size: 14px;
   font-weight: 700;
+  white-space: nowrap;
   transition: transform .05s ease;
 }
 .ctrl-opt:active { transform: translateY(1px); }
@@ -115,6 +144,33 @@ html, body {
   color: #06263f;
   border-color: #ffd27a;
 }
+
+/* ---- Bestenliste & Namenseingabe ---- */
+.board { margin: 16px auto 4px; width: 100%; max-width: 320px; }
+.board h3 { text-align: center; font-size: 15px; color: #ffe08a; margin-bottom: 8px; font-weight: 800; letter-spacing: .5px; }
+.board ol { list-style: none; }
+.board li { display: flex; align-items: center; gap: 10px; padding: 4px 10px; border-radius: 8px; font-size: 14px; color: #dbeeff; }
+.board li:nth-child(odd) { background: rgba(255,255,255,0.05); }
+.board li .rank { color: rgba(255,255,255,0.55); width: 24px; text-align: right; }
+.board li .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.board li .sc { font-weight: 800; color: #ffe08a; }
+.board li.you { outline: 2px solid #ffd27a; }
+.board .empty { justify-content: center; color: rgba(255,255,255,0.5); font-size: 13px; }
+
+.name-entry { margin: 14px auto 0; display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+.name-entry input {
+  border: 2px solid rgba(255,255,255,0.3);
+  background: rgba(255,255,255,0.1);
+  color: #fff;
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 16px;
+  font-weight: 700;
+  width: 150px;
+  text-align: center;
+}
+.name-entry input::placeholder { color: rgba(255,255,255,0.5); }
+.name-entry .btn { margin-top: 0; padding: 10px 20px; font-size: 16px; }
 
 .big-score { font-size: 46px; font-weight: 900; color: #ffe08a; margin: 6px 0; }
 .sub { color: #cfeaff; font-size: 16px; }
