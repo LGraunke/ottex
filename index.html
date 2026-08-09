@@ -1,0 +1,39 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Ottex 🦦</title>
+<link rel="stylesheet" href="style.css">
+
+<canvas id="game"></canvas>
+
+<!-- Startbildschirm -->
+<div id="startOverlay" class="overlay">
+  <div class="panel">
+    <div class="logo"><span class="emoji">🦦</span> Ottex <span class="emoji">🦖</span></div>
+    <div class="tagline">Sammle Fische, werde zum Otter-T-Rex und friss die Jäger!</div>
+    <div class="how">
+      <div><b>Lenken:</b> <b>◀ ▶</b> (oder <b>A</b>/<b>D</b>) gedrückt halten – der Otter kurvt stufenlos in jede Richtung. <b>▲</b>/<b>W</b> schneller, <b>▼</b>/<b>S</b> langsamer.</div>
+      <div><b>Wände:</b> Am Rand geht's auf der Gegenseite weiter (wie bei Snake). <b>Leertaste</b> pausiert.</div>
+      <div><b>Otter:</b> 🐟 10 Fische fressen → 🥚 Ei erscheint → auffuttern.</div>
+      <div><b>T-Rex:</b> 🦖 5 Krokodile mit dem <b>Maul</b> fressen, bevor der Rausch endet – aber Vorsicht: berühren sie deinen <b>Körper</b>, ist Schluss!</div>
+      <div><b>Power-Ups:</b> 🐟 Goldfisch (Bonus), 🐡 Kugelfisch (Schild), ⭐ Seestern (Zeitlupe), 🐚 Muschel (Fisch-Magnet). Schnelle Fisch-Serien geben Kombo-Punkte!</div>
+      <div><b>Handy:</b> Linke/rechte Bildhälfte gedrückt halten zum Lenken, ⏸ oben rechts pausiert.</div>
+      <div><b>Ton:</b> Taste <b>M</b> schaltet die Musik an/aus.</div>
+    </div>
+    <button id="startBtn" class="btn">Los geht's!</button>
+  </div>
+</div>
+
+<!-- Game Over -->
+<div id="overOverlay" class="overlay hidden">
+  <div class="panel">
+    <div class="gameover-title">Erwischt!</div>
+    <div class="sub">Punkte</div>
+    <div class="big-score" id="finalScore">0</div>
+    <div class="sub">Rekord: <span id="finalHigh">0</span></div>
+    <button id="restartBtn" class="btn">Nochmal!</button>
+    <div class="hint">Leertaste startet ebenfalls neu</div>
+  </div>
+</div>
+
+<script src="audio.js"></script>
+<script src="game.js"></script>
