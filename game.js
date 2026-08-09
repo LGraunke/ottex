@@ -95,7 +95,7 @@
   try { pb = JSON.parse(localStorage.getItem('ottex_pb') || '{}'); } catch (e) { pb = {}; }
   let autopilot = localStorage.getItem('ottex_cheat') === '1';
   let cheatUsedThisRun = false;
-  let apStuckT = 0, apLastScore = 0; // Anti-Festfahr-Erkennung für den Autopilot
+  let apStuckT = 0, apRot = 0, apLastScore = 0; // Anti-Festfahr-/Orbit-Erkennung für den Autopilot
 
   // ---------------------------------------------------------------- Helpers
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -243,7 +243,7 @@
     hunterSpawnTimer = 0; powerupTimer = CFG.POWERUP_INTERVAL;
     shieldTimer = 0; slowmoTimer = 0; magnetTimer = 0;
     comboCount = 0; comboTimer = 0;
-    cheatUsedThisRun = false; apStuckT = 0; apLastScore = 0;
+    cheatUsedThisRun = false; apStuckT = 0; apRot = 0; apLastScore = 0;
     envIndex = 0; envBannerTimer = 0; bannerText = '';
     shakeTime = 0;
     for (let i = 0; i < CFG.MAX_FISH; i++) spawnFish();
@@ -323,21 +323,38 @@
     }
     return Math.sqrt(minC);
   }
-  // Wählt eine Richtung nahe der Wunschrichtung, die den Körper meidet.
-  // „Frei genug" (cap) reicht -> sonst umkreist der lange Otter sein Ziel.
-  // Festgefahren (nichts gefressen) -> aggressiv aufs Ziel durchstechen.
+  // Wählt eine Richtung nahe der Wunschrichtung. „Frei genug" (cap) reicht,
+  // sonst umkreist der lange Otter sein Ziel.
   function chooseSafeHeading(desired) {
-    const stuck = apStuckT > 3;
-    const cap = stuck ? 20 : 42;   // ab so viel Freiraum gilt eine Richtung als frei genug
-    const pen = stuck ? 34 : 9;    // Strafe pro Abweichung von der Wunschrichtung
+    const cap = 42, pen = 9;
+    // Wenn schon > halbe Umdrehung in eine Richtung gedreht wurde: Weiterdrehen dorthin bestrafen
+    const antiSign = Math.abs(apRot) > Math.PI ? Math.sign(apRot) : 0;
     const offs = [0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5, 0.75, -0.75, 1.05, -1.05, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5, Math.PI];
     let best = desired, bestScore = -Infinity;
     for (const o of offs) {
-      const clr = Math.min(headingClearance(desired + o), cap);
-      const score = clr - Math.abs(o) * pen;
-      if (score > bestScore) { bestScore = score; best = desired + o; }
+      const th = desired + o;
+      const clr = Math.min(headingClearance(th), cap);
+      let score = clr - Math.abs(o) * pen;
+      if (antiSign) {
+        let dd = th - otter.angle; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2;
+        if (Math.sign(dd) === antiSign) score -= 16; // nicht weiter im Kreis drehen
+      }
+      if (score > bestScore) { bestScore = score; best = th; }
     }
     return best;
+  }
+  // Ausbruch aus einem Orbit: Richtung mit dem meisten Freiraum (leicht Richtung Ziel)
+  function bestOpenHeading() {
+    const desired = autopilotDesired();
+    let bestTh = otter.angle, bestScore = -Infinity;
+    for (let k = 0; k < 24; k++) {
+      const th = otter.angle + (k / 24) * Math.PI * 2;
+      const clr = Math.min(headingClearance(th), 120);
+      let dd = th - desired; while (dd > Math.PI) dd -= Math.PI * 2; while (dd < -Math.PI) dd += Math.PI * 2;
+      const score = clr - Math.abs(dd) * 6; // v.a. Freiraum, leichte Vorliebe Richtung Ziel
+      if (score > bestScore) { bestScore = score; bestTh = th; }
+    }
+    return bestTh;
   }
 
   // ---------------------------------------------------------------- Update
@@ -357,7 +374,12 @@
     let spd = speed;
     if (autopilot) {
       cheatUsedThisRun = true; // Lauf zählt nicht mehr für Highscore
-      otter.angle = turnToward(otter.angle, chooseSafeHeading(autopilotDesired()), CFG.TURN_RATE * gdt);
+      const orbiting = apStuckT > 4 || Math.abs(apRot) > 2.6 * Math.PI; // ~1,75 Umdrehungen ohne Fressen
+      const desired = orbiting ? bestOpenHeading() : autopilotDesired();
+      const prev = otter.angle;
+      otter.angle = turnToward(otter.angle, chooseSafeHeading(desired), CFG.TURN_RATE * gdt);
+      let d = otter.angle - prev; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
+      apRot += d;
     } else if (controlMode === 'turn') {
       // 2 Tasten: gedrückt halten dreht stufenlos
       if (keys.left) otter.angle -= CFG.TURN_RATE * gdt;
@@ -510,11 +532,15 @@
       }
     }
 
-    // Autopilot: Fortschritt überwachen (wenn länger nichts gefressen -> gilt als festgefahren)
+    // Autopilot: Fortschritt/Orbit überwachen
     if (autopilot) {
-      if (score !== apLastScore) { apStuckT = 0; apLastScore = score; }
-      else apStuckT += dt;
-    } else { apStuckT = 0; apLastScore = score; }
+      if (score !== apLastScore) { apStuckT = 0; apRot = 0; apLastScore = score; } // gefressen -> alles zurück
+      else {
+        apStuckT += dt;
+        // sobald wieder freies Wasser voraus liegt, gilt der Orbit als aufgelöst
+        if ((apStuckT > 4 || Math.abs(apRot) > 2.6 * Math.PI) && headingClearance(otter.angle) > 95) { apStuckT = 0; apRot = 0; }
+      }
+    } else { apStuckT = 0; apRot = 0; apLastScore = score; }
 
     // Partikel
     for (let i = particles.length - 1; i >= 0; i--) {
