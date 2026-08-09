@@ -95,6 +95,7 @@
   try { pb = JSON.parse(localStorage.getItem('ottex_pb') || '{}'); } catch (e) { pb = {}; }
   let autopilot = localStorage.getItem('ottex_cheat') === '1';
   let cheatUsedThisRun = false;
+  let apStuckT = 0, apLastScore = 0; // Anti-Festfahr-Erkennung für den Autopilot
 
   // ---------------------------------------------------------------- Helpers
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -242,7 +243,7 @@
     hunterSpawnTimer = 0; powerupTimer = CFG.POWERUP_INTERVAL;
     shieldTimer = 0; slowmoTimer = 0; magnetTimer = 0;
     comboCount = 0; comboTimer = 0;
-    cheatUsedThisRun = false;
+    cheatUsedThisRun = false; apStuckT = 0; apLastScore = 0;
     envIndex = 0; envBannerTimer = 0; bannerText = '';
     shakeTime = 0;
     for (let i = 0; i < CFG.MAX_FISH; i++) spawnFish();
@@ -322,13 +323,18 @@
     }
     return Math.sqrt(minC);
   }
-  // Wählt eine Richtung nahe der Wunschrichtung, die den Körper meidet
+  // Wählt eine Richtung nahe der Wunschrichtung, die den Körper meidet.
+  // „Frei genug" (cap) reicht -> sonst umkreist der lange Otter sein Ziel.
+  // Festgefahren (nichts gefressen) -> aggressiv aufs Ziel durchstechen.
   function chooseSafeHeading(desired) {
-    const offs = [0, 0.2, -0.2, 0.4, -0.4, 0.7, -0.7, 1.0, -1.0, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5, Math.PI];
+    const stuck = apStuckT > 3;
+    const cap = stuck ? 20 : 42;   // ab so viel Freiraum gilt eine Richtung als frei genug
+    const pen = stuck ? 34 : 9;    // Strafe pro Abweichung von der Wunschrichtung
+    const offs = [0, 0.15, -0.15, 0.3, -0.3, 0.5, -0.5, 0.75, -0.75, 1.05, -1.05, 1.4, -1.4, 1.9, -1.9, 2.5, -2.5, Math.PI];
     let best = desired, bestScore = -Infinity;
     for (const o of offs) {
-      const clr = Math.min(headingClearance(desired + o), 100);
-      const score = clr - Math.abs(o) * 12; // hohe Freiheit, aber möglichst nah an der Wunschrichtung
+      const clr = Math.min(headingClearance(desired + o), cap);
+      const score = clr - Math.abs(o) * pen;
       if (score > bestScore) { bestScore = score; best = desired + o; }
     }
     return best;
@@ -503,6 +509,12 @@
         if (dist2(otter, bodyPoints[i]) < cr * cr) { gameOver(); break; }
       }
     }
+
+    // Autopilot: Fortschritt überwachen (wenn länger nichts gefressen -> gilt als festgefahren)
+    if (autopilot) {
+      if (score !== apLastScore) { apStuckT = 0; apLastScore = score; }
+      else apStuckT += dt;
+    } else { apStuckT = 0; apLastScore = score; }
 
     // Partikel
     for (let i = particles.length - 1; i >= 0; i--) {
