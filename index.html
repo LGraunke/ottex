@@ -28,7 +28,15 @@
     <div id="ctrlHint" class="ctrl-hint"></div>
 
     <button id="startBtn" class="btn">Los geht's!</button>
-    <button id="howToggle" class="btn-ghost" type="button">Anleitung &amp; Power-Ups ▾</button>
+    <div class="btn-actions">
+      <button id="hsToggle" class="btn-sub" type="button">🏆 Highscores</button>
+      <button id="howToggle" class="btn-sub" type="button">Anleitung</button>
+    </div>
+
+    <div id="startBoard" class="board hidden">
+      <h3 id="startBoardTitle">🏆 Bestenliste</h3>
+      <ol id="startBoardList"></ol>
+    </div>
 
     <div id="howDetails" class="how hidden">
       <div><b>Ziel:</b> Als Otter 🐟 10 Fische fressen (du wächst), dann 🥚 Ei schnappen → 🦖 Otter-T-Rex. Als T-Rex 🐊 5 Krokodile mit dem <b>Maul</b> fressen, bevor der Rausch endet – berühren sie deinen <b>Körper</b>, ist Schluss.</div>

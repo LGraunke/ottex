@@ -1186,8 +1186,8 @@
     dl.innerHTML = '';
     names.forEach((n) => { const o = document.createElement('option'); o.value = n; dl.appendChild(o); });
   }
-  function renderBoard(list, highlightName) {
-    const ol = document.getElementById('boardList');
+  function fillBoard(ol, list, highlightName) {
+    if (!ol) return;
     ol.innerHTML = '';
     if (!list || !list.length) {
       const li = document.createElement('li');
@@ -1204,6 +1204,18 @@
       ol.appendChild(li);
     });
   }
+  // Liste in ein OL laden: sofort lokal, dann online (falls konfiguriert)
+  function loadBoardInto(olId, titleId) {
+    const ol = document.getElementById(olId), title = document.getElementById(titleId);
+    fillBoard(ol, scores, playerName);
+    if (title) title.textContent = '🏆 Bestenliste';
+    if (!Leaderboard.online()) return Promise.resolve();
+    if (title) title.textContent = '🏆 Bestenliste (lädt…)';
+    return Leaderboard.top(10).then((list) => {
+      if (title) title.textContent = '🏆 Bestenliste';
+      if (list) fillBoard(ol, list, playerName);
+    }).catch(() => { if (title) title.textContent = '🏆 Bestenliste'; });
+  }
   async function showOver() {
     document.getElementById('finalScore').textContent = score;
     // Persönlichen Allzeit-Rekord aktualisieren
@@ -1217,17 +1229,9 @@
       localStorage.setItem('ottex_scores', JSON.stringify(scores));
     }
     overOverlay.classList.remove('hidden');
-    document.getElementById('boardTitle').textContent = '🏆 Bestenliste';
-    renderBoard(scores, playerName); // sofort lokal anzeigen
-    // Online-Bestenliste (Supabase), falls konfiguriert
-    if (Leaderboard.online()) {
-      document.getElementById('boardTitle').textContent = '🏆 Bestenliste (lädt…)';
-      if (score > 0) { try { await Leaderboard.submit(playerName, score); } catch (e) {} }
-      let list = null;
-      try { list = await Leaderboard.top(10); } catch (e) {}
-      document.getElementById('boardTitle').textContent = '🏆 Bestenliste';
-      if (list) renderBoard(list, playerName);
-    }
+    // Online: erst eintragen, dann Liste laden (lokal wird sofort gezeigt)
+    if (score > 0 && Leaderboard.online()) { try { await Leaderboard.submit(playerName, score); } catch (e) {} }
+    loadBoardInto('boardList', 'boardTitle');
   }
   function startGame() {
     if (state === STATE.START) {
@@ -1288,10 +1292,19 @@
   // Anleitung ein-/ausklappen
   const howToggle = document.getElementById('howToggle');
   const howDetails = document.getElementById('howDetails');
+  const hsToggle = document.getElementById('hsToggle');
+  const startBoard = document.getElementById('startBoard');
   if (howToggle && howDetails) {
     howToggle.addEventListener('click', () => {
-      const hidden = howDetails.classList.toggle('hidden');
-      howToggle.textContent = 'Anleitung & Power-Ups ' + (hidden ? '▾' : '▴');
+      howDetails.classList.toggle('hidden');
+      if (startBoard) startBoard.classList.add('hidden');
+    });
+  }
+  if (hsToggle && startBoard) {
+    hsToggle.addEventListener('click', () => {
+      const nowHidden = startBoard.classList.toggle('hidden');
+      if (howDetails) howDetails.classList.add('hidden');
+      if (!nowHidden) loadBoardInto('startBoardList', 'startBoardTitle');
     });
   }
 
